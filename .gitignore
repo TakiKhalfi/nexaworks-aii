@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+backups/
+*.backup
+*.bak
+error.txt
+*.log
+.DS_Store
+Thumbs.db
+
+# Database backup files
+company.db.backup*

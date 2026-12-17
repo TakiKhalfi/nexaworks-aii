@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexaWorks AI | Virtual Headquarters</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f1d;color:#edf4ff;font-family:Arial,sans-serif;overflow:hidden}
+header{height:66px;background:#101b2d;border-bottom:1px solid #263b59;display:flex;align-items:center;justify-content:space-between;padding:0 22px;position:relative;z-index:3}
+.brand{font-size:21px;font-weight:bold;color:#83c5ff}
+.brand small{display:block;font-size:10px;color:#8da4c3;font-weight:normal;margin-top:4px}
+.actions{display:flex;gap:8px}
+button{background:#1d3452;color:#fff;border:1px solid #355577;border-radius:8px;padding:9px 13px;cursor:pointer}
+button:hover{background:#2b4b72}
+main{height:calc(100vh - 66px);display:grid;grid-template-columns:285px 1fr}
+aside{background:#101b2d;border-left:1px solid #263b59;padding:17px;overflow:auto;z-index:2}
+h3{font-size:15px;color:#9bcfff;margin:5px 0 13px}
+.card{background:#17263b;border:1px solid #293e5c;border-radius:11px;padding:13px;margin-bottom:11px}
+.big{font-size:25px;font-weight:bold;color:#8fcaff}
+.muted{font-size:12px;color:#9aacc5;line-height:1.8}
+.dept{width:100%;text-align:right;margin:5px 0;padding:11px;background:#17263b;border:1px solid #2c4262}
+.dept.active{border-color:#65b8ff;background:#203d5c}
+#viewport{position:relative;min-width:0;min-height:0}
+#world{display:block;width:100%;height:100%;outline:none;touch-action:none;cursor:grab}
+#world:active{cursor:grabbing}
+#hint{position:absolute;bottom:16px;left:16px;background:#101b2de8;border:1px solid #304766;padding:10px 14px;border-radius:9px;color:#c7d8ed;font-size:12px;pointer-events:none}
+#info{position:absolute;top:15px;left:15px;width:245px;background:#101b2df0;border:1px solid #304766;border-radius:12px;padding:14px;display:none;z-index:2}
+#info h3{font-size:17px}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#080f1d;color:#a9d7ff;z-index:5;text-align:center;padding:25px}
+#loading.error{color:#ffaaaa}
+.statrow{display:flex;justify-content:space-between;margin:8px 0;font-size:13px}
+.pill{display:inline-block;border-radius:20px;padding:4px 9px;background:#203e59;color:#9ed5ff;font-size:11px}
+@media(max-width:750px){main{grid-template-columns:1fr}aside{display:none}header{padding:0 10px}.brand{font-size:16px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">NEXAWORKS AI <small>VIRTUAL CORPORATE HEADQUARTERS</small></div>
+ <div class="actions">
+  <button id="reset">إعادة زاوية الرؤية</button>
+  <button id="refresh">تحديث البيانات</button>
+ </div>
+</header>
+<main>
+<aside>
+ <h3>مركز إدارة الشركة</h3>
+ <div class="card">
+  <div class="muted">حالة المقر الافتراضي</div>
+  <div class="big" id="systemStatus">يعمل</div>
+  <span class="pill">3D INTERACTIVE</span>
+ </div>
+ <div class="card">
+  <div class="statrow"><span>الأقسام</span><b id="deptCount">6</b></div>
+  <div class="statrow"><span>الموظفون</span><b id="empCount">0</b></div>
+  <div class="statrow"><span>المهام</span><b id="taskCount">0</b></div>
+ </div>
+ <h3>أقسام الشركة</h3>
+ <div id="departments"></div>
+ <div class="card">
+  <h3>مكتب OWNER</h3>
+  <div class="muted">مركز قيادة الشركة وصاحب القرار النهائي.</div>
+  <button style="width:100%;margin-top:10px" id="ownerBtn">عرض مكتب الإدارة</button>
+ </div>
+</aside>
+<section id="viewport">
+ <div id="loading">جاري إنشاء المقر ثلاثي الأبعاد...</div>
+ <canvas id="world"></canvas>
+ <div id="info"><h3 id="infoTitle">القسم</h3><div id="infoBody" class="muted"></div></div>
+ <div id="hint">اسحب بالفأرة لتدوير المبنى • عجلة الفأرة للتقريب • انقر على أي قسم لعرض تفاصيله</div>
+</section>
+</main>
+<script type="module">
+const loading=document.getElementById('loading');
+function fatal(e){
+ loading.className='error';
+ loading.innerHTML='تعذر تشغيل محرك 3D<br><br>'+String(e?.message||e).slice(0,300);
+ console.error(e);
+}
+try{
+ const THREE=await import('https://esm.sh/three@0.160.0');
+ const canvas=document.getElementById('world');
+ const viewport=document.getElementById('viewport');
+ const scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x080f1d);
+ scene.fog=new THREE.Fog(0x080f1d,35,85);
+ const camera=new THREE.PerspectiveCamera(42,1,.1,150);
+ const target=new THREE.Vector3(0,2,0);
+ let radius=24,angle=.72,polar=1.05;
+ function placeCamera(){
+  camera.position.set(target.x+radius*Math.sin(polar)*Math.sin(angle),
+  target.y+radius*Math.cos(polar),
+  target.z+radius*Math.sin(polar)*Math.cos(angle));
+  camera.lookAt(target);
+ }
+ placeCamera();
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.outputColorSpace=THREE.SRGBColorSpace;
+ scene.add(new THREE.HemisphereLight(0xc8e1ff,0x263247,2));
+ const sun=new THREE.DirectionalLight(0xffffff,2.3);
+ sun.position.set(10,20,12);sun.castShadow=true;scene.add(sun);
+ const fill=new THREE.PointLight(0x398bff,35,45);
+ fill.position.set(-10,10,-8);scene.add(fill);
+ function material(color,rough=.65,transparent=false){
+  return new THREE.MeshStandardMaterial({color,roughness:rough,transparent,opacity:transparent?.35:1});
+ }
+ function box(parent,w,h,d,x,y,z,color,opts={}){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color,.55,opts.transparent));
+  m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+  parent.add(m);return m;
+ }
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),material(0x111e30));
+ floor.rotation.x=-Math.PI/2;floor.position.y=-.2;floor.receiveShadow=true;scene.add(floor);
+ const grid=new THREE.GridHelper(100,100,0x35516e,0x1d3047);
+ grid.position.y=-.18;scene.add(grid);
+ const building=new THREE.Group();scene.add(building);
+ box(building,17,.5,13,0,0,0,0x253c58);
+ box(building,15,.18,11,0,.34,0,0x54718d);
+ const departments=[
+  {id:'CEO',name:'الإدارة العامة',en:'CEO OFFICE',x:0,z:-3.4,y:2.6,color:0xf0bd63},
+  {id:'R&D',name:'البحث والتطوير',en:'RESEARCH & DEVELOPMENT',x:-4.1,z:2.1,y:5.1,color:0x55c6d9},
+  {id:'CTO',name:'التقنية',en:'TECHNOLOGY',x:0,z:2.1,y:5.1,color:0x638dff},
+  {id:'CMO',name:'التسويق',en:'MARKETING',x:4.1,z:2.1,y:5.1,color:0xd17aff},
+  {id:'SALES',name:'المبيعات',en:'SALES',x:-4.1,z:-2.5,y:8.1,color:0x65d6a0},
+  {id:'CFO',name:'المالية',en:'FINANCE',x:4.1,z:-2.5,y:8.1,color:0xff9c70}
+ ];
+ // طابقان ومنصة زجاجية
+ box(building,14,.25,11,0,2.05,0,0x344e6b);
+ box(building,15,.18,11,0,5.0,0,0x54718d);
+ box(building,15,.22,11,0,8.05,0,0x54718d);
+ for(let y of [2.4,5.35]){
+  box(building,15,.12,.16,0,y,-5.5,0x8bb8dc);
+  box(building,15,.12,.16,0,y,5.5,0x8bb8dc);
+  box(building,.16,.12,11,-7.5,y,0,0x8bb8dc);
+  box(building,.16,.12,11,7.5,y,0,0x8bb8dc);
+ }
+ // النواة المركزية والمصعد
+ box(building,2.1,7.5,2.1,0,4,0,0x263c58);
+ box(building,1.5,7.1,1.5,0,4,0,0x3d668b,{transparent:true});
+ const roomMeshes=[];
+ function label(text,x,y,z,color){
+  const c=document.createElement('canvas');c.width=512;c.height=128;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#101d30';ctx.fillRect(0,0,512,128);
+  ctx.strokeStyle='#'+color.toString(16).padStart(6,'0');ctx.lineWidth=7;ctx.strokeRect(4,4,504,120);
+  ctx.fillStyle='#ffffff';ctx.font='bold 34px Arial';ctx.textAlign='center';ctx.fillText(text,256,77);
+  const tex=new THREE.CanvasTexture(c);
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));
+  sprite.position.set(x,y,z);sprite.scale.set(3.5,.88,1);building.add(sprite);
+ }
+ departments.forEach((d,i)=>{
+  const floorY=d.y;
+  const room=new THREE.Group();room.position.set(d.x,floorY,d.z);building.add(room);
+  const base=box(room,3.6,.18,3.2,0,0,0,d.color);
+  const back=box(room,3.6,2.0,.13,0,1, -1.58,d.color,{transparent:true});
+  box(room,.13,2,3.2,-1.8,1,0,d.color);
+  box(room,.13,2,3.2,1.8,1,0,d.color);
+  box(room,3.6,.13,3.2,0,2,0,0x7c9bbd,{transparent:true});
+  box(room,1.5,.18,.8,0,.65,.3,0x263b56);
+  box(room,.12,.75,.12,-.55,.3,.05,0xa8bfd7);
+  box(room,.12,.75,.12,.55,.3,.05,0xa8bfd7);
+  base.userData.department=d.id;back.userData.department=d.id;
+  roomMeshes.push(base,back);
+  const hitMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0.001,depthWrite:false,side:THREE.DoubleSide});
+  const hitArea=new THREE.Mesh(new THREE.PlaneGeometry(4.1,3.8),hitMaterial);
+  hitArea.rotation.x=-Math.PI/2;
+  hitArea.position.set(d.x,floorY+.22,d.z);
+  hitArea.userData.department=d.id;
+  scene.add(hitArea);
+  roomMeshes.push(hitArea);
+  label(d.name,d.x,floorY+2.65,d.z+1.9,d.color);
+  d.group=room;
+ });
+ // مكتب المالك في مقدمة المبنى
+ const owner=new THREE.Group();owner.position.set(0,8.2,0);building.add(owner);
+ box(owner,4,.25,3,0,0,0,0xc99b4f);
+ box(owner,3.6,1.6,.12,0,.85,-1.45,0xc99b4f,{transparent:true});
+ box(owner,1.7,.18,.8,0,.5,.3,0x293e5b);
+ label('OWNER OFFICE',0,10.3,2.1,0xf0bd63);
+ const workers=[];
+ function person(x,y,z,color,index){
+  const g=new THREE.Group();g.position.set(x,y,z);
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,.58,8),material(color));
+  body.position.y=.48;g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),material(0xf0c6a0));
+  head.position.y=.91;g.add(head);
+  const badge=new THREE.Mesh(new THREE.BoxGeometry(.17,.12,.04),material(0xffffff));
+  badge.position.set(0,.54,.15);g.add(badge);
+  const limbs=[];
+  for(const side of [-1,1]){
+   const leg=new THREE.Group();leg.position.set(side*.075,.23,0);
+   const legMesh=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,.32,7),material(0x9eb7d2));
+   legMesh.position.y=-.12;leg.add(legMesh);g.add(leg);limbs.push(leg);
+   const arm=new THREE.Group();arm.position.set(side*.17,.68,0);
+   const armMesh=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.3,7),material(color));
+   armMesh.position.y=-.13;arm.add(armMesh);g.add(arm);limbs.push(arm);
+  }
+  scene.add(g);
+  workers.push({g,x,z,phase:index*.9,y,limbs});
+  return g;
+ }
+ departments.forEach((d,i)=>{
+  for(let n=0;n<2;n++)person(d.x+(n?-.65:.65),d.y+.1,d.z+.75, d.color,i*2+n);
+ });
+ // تحكم بالفأرة دون مكتبات إضافية
+ const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+ let drag=null, moved=false;
+ canvas.addEventListener('pointerdown',e=>{
+  drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,id:e.pointerId};
+  moved=false;
+  canvas.setPointerCapture(e.pointerId);
+ });
+ canvas.addEventListener('pointermove',e=>{
+  if(!drag || drag.id!==e.pointerId)return;
+  const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;
+  if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)moved=true;
+  if(moved){
+   angle-=dx*.008;
+   polar=Math.max(.28,Math.min(1.48,polar+dy*.006));
+   placeCamera();
+  }
+  drag.lastX=e.clientX;drag.lastY=e.clientY;
+ });
+ function pickDepartment(e){
+  const r=canvas.getBoundingClientRect();
+  pointer.x=(e.clientX-r.left)/r.width*2-1;
+  pointer.y=-(e.clientY-r.top)/r.height*2+1;
+  ray.setFromCamera(pointer,camera);
+  const hits=ray.intersectObjects(roomMeshes,false);
+  if(hits.length){
+   const id=hits[0].object.userData.department;
+   if(id)showDepartment(id);
+  }
+ }
+ canvas.addEventListener('pointerup',e=>{
+  if(!drag || drag.id!==e.pointerId)return;
+  if(!moved)pickDepartment(e);
+  drag=null;
+ });
+ canvas.addEventListener('pointercancel',()=>drag=null);
+ canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  radius=Math.max(12,Math.min(48,radius+e.deltaY*.025));
+  placeCamera();
+ },{passive:false});
+ const api={departments:[],employees:[],tasks:[]};
+ async function get(path){
+  const r=await fetch(path,{cache:'no-store'});
+  if(!r.ok)throw new Error(path+' HTTP '+r.status);
+  return r.json();
+ }
+ function arr(v){return Array.isArray(v)?v:(v?.items||v?.data||[])}
+ async function refresh(){
+  const results=await Promise.allSettled([
+   get('/api/departments'),get('/api/employees'),get('/api/tasks')
+  ]);
+  if(results[0].status==='fulfilled')api.departments=arr(results[0].value);
+  if(results[1].status==='fulfilled')api.employees=arr(results[1].value);
+  if(results[2].status==='fulfilled')api.tasks=arr(results[2].value);
+  document.getElementById('deptCount').textContent=departments.length;
+  document.getElementById('empCount').textContent=api.employees.length;
+  document.getElementById('taskCount').textContent=api.tasks.length;
+  document.getElementById('systemStatus').textContent='متصل';
+  renderList();
+ }
+ function renderList(){
+  const el=document.getElementById('departments');el.innerHTML='';
+  departments.forEach(d=>{
+   const b=document.createElement('button');b.className='dept';b.textContent=d.name;
+   b.onclick=()=>showDepartment(d.id);el.appendChild(b);
+  });
+ }
+ function showDepartment(id){
+  const d=departments.find(x=>x.id===id);if(!d)return;
+  const employees=api.employees.filter(e=>String(e.department||e.department_name||'').toUpperCase()===String(id).toUpperCase() || String(e.department_id||'')===String(id));
+  const tasks=api.tasks.filter(t=>String(t.department||t.department_name||'').toUpperCase()===String(id).toUpperCase());
+  document.getElementById('infoTitle').textContent=d.name;
+  document.getElementById('infoBody').innerHTML=
+   '<div class="statrow"><span>رمز القسم</span><b>'+d.id+'</b></div>'+
+   '<div class="statrow"><span>الموظفون المسجلون</span><b>'+employees.length+'</b></div>'+
+   '<div class="statrow"><span>المهام المسجلة</span><b>'+tasks.length+'</b></div>'+
+   '<div class="muted">'+d.en+'</div>';
+  document.getElementById('info').style.display='block';
+  target.set(d.x,d.y+1,d.z);radius=14;placeCamera();
+  document.querySelectorAll('.dept').forEach((b,i)=>b.classList.toggle('active',departments[i]===d));
+ }
+ document.getElementById('ownerBtn').onclick=()=>{
+  target.set(0,8.5,0);radius=13;placeCamera();
+  document.getElementById('infoTitle').textContent='مكتب OWNER';
+  document.getElementById('infoBody').textContent='مركز قيادة NexaWorks AI — القرارات النهائية تحت إشراف المالك.';
+  document.getElementById('info').style.display='block';
+ };
+ document.getElementById('reset').onclick=()=>{target.set(0,3,0);radius=24;angle=.72;polar=1.05;placeCamera()};
+ document.getElementById('refresh').onclick=refresh;
+ function resize(){
+  const w=viewport.clientWidth,h=viewport.clientHeight;
+  if(!w||!h)return;
+  camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+ }
+ new ResizeObserver(resize).observe(viewport);resize();
+ function animate(t){
+  requestAnimationFrame(animate);
+  workers.forEach(w=>{
+   const phase=t*.0045+w.phase;
+   const stride=Math.sin(phase);
+   w.g.position.x=w.x+Math.sin(t*.0012+w.phase)*.72;
+   w.g.position.z=w.z+Math.cos(t*.0012+w.phase)*.55;
+   w.g.rotation.y=Math.cos(phase)*.22;
+   w.limbs.forEach((limb,i)=>{
+    limb.rotation.x=stride*(i%2===0?1:-1)*.65;
+   });
+  });
+  renderer.render(scene,camera);
+ }
+ animate(0);
+ await refresh();
+ setInterval(refresh,30000);
+ loading.style.display='none';
+}catch(e){fatal(e)}
+</script>
+</body>
+</html>
